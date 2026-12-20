@@ -264,7 +264,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Yantra Kavach API",
-    description="JWT-free backend. ESP32 ingestion is protected by X-Device-Key.",
+    description="JWT-free backend. ESP32 telemetry ingestion does not require an API key.",
     version="2.0.0",
     lifespan=lifespan,
 )
@@ -549,7 +549,6 @@ def get_ingest_logs(
 @app.post("/api/ingest/readings")
 async def ingest_readings(
     request: Request,
-    x_device_key: Optional[str] = Header(default=None, alias="X-Device-Key"),
     db: Session = __import__("fastapi").Depends(db_session),
 ):
     try:
@@ -559,18 +558,13 @@ async def ingest_readings(
     except Exception:
         raise HTTPException(400, "Invalid JSON body")
 
-    device = get_device_session(db, x_device_key)
+    # Demo mode: no API-key authentication.
+    # Associate incoming telemetry with the automatically seeded ESP32 device.
+    device = db.query(Device).filter_by(
+        device_id=DEVICE_ID, active=True
+    ).first()
     if not device:
-        db.add(IngestLog(
-            device_id="",
-            machine_id="",
-            ok=False,
-            status=401,
-            message="Invalid or missing device key",
-            raw=json.dumps(payload),
-        ))
-        db.commit()
-        raise HTTPException(401, "Invalid or missing device key")
+        raise HTTPException(404, "Configured ESP32 device was not found")
 
     machine = db.get(Machine, device.machine_id)
     if not machine:
